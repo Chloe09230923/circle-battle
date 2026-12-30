@@ -1,0 +1,19 @@
+{
+  "name": "circle-battle",
+  "version": "1.0.0",
+  "description": "Circle Battle — realtime multiplayer browser party game",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "type": "commonjs",
+  "dependencies": {
+    "qrcode": "1.5.4",
+    "ws": "8.23.4"
+  },
+  "engines": {
+    "node": ">=22 <25"
+  },
+  "private": true
+}
