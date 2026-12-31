@@ -1,7 +1,7 @@
 // Original closed-course geometry, shared by the Node server and the browser.
 (function(root,factory){const track=factory();if(typeof module==='object'&&module.exports)module.exports=track;else root.RaceTrack=track;})(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
-  const W=3500,H=2500,HALF=94;
+  const W=3500,H=2500,HALF=136,CAR_SCALE=.78,LANE_LIMIT=HALF-18;
   const points=[[500,1520],[390,990],[580,530],[1000,420],[1380,670],[1730,430],[2130,445],[2540,680],[2940,490],[3150,930],[2980,1300],[2700,1430],[2290,1260],[2130,1530],[2490,1900],[2160,2170],[1620,1950],[1250,2190],[790,1980]];
   function catmull(a,b,c,d,t){return .5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t);}
   const nodes=[];let len=0;
@@ -28,10 +28,11 @@
   function zone(s){const f=wrap(s)/len;
     return f<.23||f>=.72?'land':f<.36?'bridge':f<.45?'descent':f<.63?'ocean':'ascent';
   }
-  const zoneNames={land:'綠灣山道',bridge:'跨海高架橋',descent:'下潛入口',ocean:'深海玻璃隧道',ascent:'海底出口'};
+  const zoneNames={land:'星夜山道',bridge:'極光跨海橋',descent:'霓虹下潛入口',ocean:'深海霓虹隧道',ascent:'海底出口'};
   const boxes=[];
-  for(let i=0;i<10;i++){const s=len*(.055+i*.092);for(let j=0;j<3;j++)boxes.push({id:i*3+j,s,lane:[-58,0,58][j]});}
-  // All ten choices are available independently; each grid position starts with a different combination.
+  for(let i=0;i<10;i++){const s=len*(.055+i*.092);for(let j=0;j<5;j++)boxes.push({id:i*5+j,s,lane:[-106,-53,0,53,106][j]});}
+  // Ten independent, mutually exclusive choices; the server reserves each choice on selection.
+  function grid(i,total=10){const row=Math.floor(i/4),count=Math.min(4,total-row*4),lane=(i%4-(count-1)/2)*64;return {progress:-(row*56+35),lane};}
   const cars=[
     {id:'bolt',name:'疾風 GT',trait:'極速型',speed:535,accel:340,handling:223,color:'#e99732',accent:'#fff0b7',shape:'gt'},
     {id:'reef',name:'深藍巡航',trait:'平衡型',speed:505,accel:395,handling:252,color:'#20a7bd',accent:'#c0f2ff',shape:'roadster'},
@@ -62,6 +63,6 @@
     wave:{name:'震盪波',symbol:'✺',color:'#d7a5ff',desc:'減速前方最近對手'},
     oil:{name:'滑油陷阱',symbol:'✹',color:'#ffa17a',desc:'在身後留下減速陷阱'}
   };
-  return {W,H,HALF,len,nodes,at,wrap,clamp,angleDiff,elevation,zone,zoneNames,boxes,cars,pilots,items,
+  return {W,H,HALF,CAR_SCALE,LANE_LIMIT,grid,len,nodes,at,wrap,clamp,angleDiff,elevation,zone,zoneNames,boxes,cars,pilots,items,
     curvature:s=>angleDiff(at(s+65).angle,at(s-65).angle)/130};
 });

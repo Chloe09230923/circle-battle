@@ -17,24 +17,47 @@ function create(room,now,practice=false){
  // Randomize starting grid independently of device connection order.
  for(let i=ids.length-1;i>0;i--){const j=crypto.randomInt(i+1);[ids[i],ids[j]]=[ids[j],ids[i]];}
  ids.forEach((id,i)=>r.drivers.set(id,{
-  id,car:T.cars[i%T.cars.length].id,pilot:T.pilots[i%T.pilots.length].id,ready:false,
-  progress:-(Math.floor(i/2)*39+15),lane:i%2?43:-43,speed:0,latVel:0,steer:0,gas:false,lastInput:0,
+  id,car:null,pilot:null,ready:false,
+  ...T.grid(i,ids.length),speed:0,latVel:0,steer:0,gas:false,lastInput:0,
   item:null,boostUntil:0,shieldUntil:0,slowUntil:0,finishMs:0,status:'racing',rank:i+1,
   picked:0,used:0
  }));
  room.race=r;room.phase='race_select';log(r,'第二回合｜選擇車輛及車手');
 }
+// Each request is checked and committed synchronously by the authoritative server.
 function choose(room,p,m){
- const r=room.race,d=r?.drivers.get(p.id);if(!d||room.phase!=='race_select'||!p.connected)return;
- if(T.cars.some(c=>c.id===m.car))d.car=m.car;
- if(T.pilots.some(c=>c.id===m.pilot))d.pilot=m.pilot;
- d.ready=m.ready===true;
+ const r=room.race,d=r?.drivers.get(p.id);
+ if(!d||room.phase!=='race_select'||!p.connected)return false;
+ const has=(key)=>Object.prototype.hasOwnProperty.call(m,key);
+ const car=has('car')?m.car:d.car,pilot=has('pilot')?m.pilot:d.pilot;
+ const others=[...r.drivers.values()].filter(x=>x.id!==d.id);
+ if(car!==null&&!T.cars.some(c=>c.id===car))throw Error('找不到這款賽車。');
+ if(pilot!==null&&!T.pilots.some(c=>c.id===pilot))throw Error('找不到這位角色。');
+ if(car!==null&&others.some(x=>x.car===car))throw Error('這款賽車已被其他玩家選取，請選擇其他車輛。');
+ if(pilot!==null&&others.some(x=>x.pilot===pilot))throw Error('這位角色已被其他玩家選取，請選擇其他角色。');
+ if(m.ready===true&&(!car||!pilot))throw Error('請先選擇一款賽車及一位角色。');
+ const changed=car!==d.car||pilot!==d.pilot;
+ d.car=car;d.pilot=pilot;d.ready=m.ready===true?true:m.ready===false||changed?false:d.ready;
+ return true;
+}
+function fillUnselected(r){
+ // Preserve all explicit reservations. Host can start with the still-empty slots auto-filled,
+ // while never assigning the same vehicle/character twice.
+ for(const [key,list] of [['car',T.cars],['pilot',T.pilots]]){
+  const used=new Set([...r.drivers.values()].map(d=>d[key]).filter(Boolean));
+  for(const d of r.drivers.values())if(!d[key]){
+   const free=list.find(x=>!used.has(x.id));if(!free)throw Error('車輛或角色數量不足。');
+   d[key]=free.id;used.add(free.id);
+  }
+  if(used.size!==r.drivers.size)throw Error('選擇資料重複，請重新選車。');
+ }
 }
 function start(room,now){
  const r=room.race;if(!r||room.phase!=='race_select')throw Error('尚未進入賽車選車階段。');
  const online=[...r.drivers.keys()].filter(id=>room.players.get(id)?.connected).length;
  const minimum=r.practice?1:Math.min(r.target,r.drivers.size);
  if(online<minimum)throw Error('目前至少需要 '+minimum+' 位已連線參賽者。');
+ fillUnselected(r);
  room.phase='race_countdown';r.countdownEnd=now+3000;log(r,'準備起跑！');
 }
 function input(room,p,m,now){
@@ -89,7 +112,7 @@ function tick(room,now,dt){
   const c=T.cars.find(v=>v.id===d.car)||T.cars[0];
   if(now-d.lastInput>550||!p?.connected){d.steer=0;d.gas=false;}
   const was=d.progress;
-  const off=Math.abs(d.lane)>T.HALF-13,boost=d.boostUntil>now,slow=d.slowUntil>now;
+  const off=Math.abs(d.lane)>T.HALF-25,boost=d.boostUntil>now,slow=d.slowUntil>now;
   const slope=(T.elevation(d.progress+40)-T.elevation(d.progress-40))/80;
   const max=c.speed*(boost?1.36:1)*(slow?.54:1)*(off?.57:1);
   const accel=d.gas?c.accel*(boost?1.4:1)-slope*70:-270;
@@ -101,7 +124,7 @@ function tick(room,now,dt){
   const target=steerVelocity+drift;
   d.latVel+=(target-d.latVel)*Math.min(1,dt*8);
   if(d.speed<8)d.latVel*=.65;
-  d.lane=T.clamp(d.lane+d.latVel*dt,-T.HALF-27,T.HALF+27);
+  d.lane=T.clamp(d.lane+d.latVel*dt,-T.LANE_LIMIT,T.LANE_LIMIT);
   d.progress+=d.speed*dt;
   if(d.progress>=T.len*LAPS){
    const crossTime=now-dt*1000+dt*1000*T.clamp((T.len*LAPS-was)/Math.max(.001,d.progress-was),0,1);
@@ -121,9 +144,9 @@ function tick(room,now,dt){
  // Light bumper interaction. The server remains authoritative over every car.
  for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++){
   const a=all[i],b=all[j];if(a.status!=='racing'||b.status!=='racing')continue;
-  if(wrapDist(a.progress,b.progress)<27&&Math.abs(a.lane-b.lane)<29){
+  if(wrapDist(a.progress,b.progress)<34&&Math.abs(a.lane-b.lane)<30){
    const low=a.lane<=b.lane?a:b,high=low===a?b:a;
-   low.lane=T.clamp(low.lane-12*dt,-T.HALF-27,T.HALF+27);high.lane=T.clamp(high.lane+12*dt,-T.HALF-27,T.HALF+27);
+   low.lane=T.clamp(low.lane-12*dt,-T.LANE_LIMIT,T.LANE_LIMIT);high.lane=T.clamp(high.lane+12*dt,-T.LANE_LIMIT,T.LANE_LIMIT);
    const rear=a.progress<b.progress?a:b;rear.speed*=.987;
   }
  }
