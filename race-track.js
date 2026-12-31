@@ -31,16 +31,30 @@
   const zoneNames={land:'綠灣山道',bridge:'跨海高架橋',descent:'下潛入口',ocean:'深海玻璃隧道',ascent:'海底出口'};
   const boxes=[];
   for(let i=0;i<10;i++){const s=len*(.055+i*.092);for(let j=0;j<3;j++)boxes.push({id:i*3+j,s,lane:[-58,0,58][j]});}
+  // All ten choices are available independently; each grid position starts with a different combination.
   const cars=[
-    {id:'bolt',name:'疾風號',trait:'速度型',speed:535,accel:340,handling:223,color:'#ffab54'},
-    {id:'reef',name:'珊瑚號',trait:'平衡型',speed:505,accel:395,handling:252,color:'#39d6dc'},
-    {id:'comet',name:'流星號',trait:'加速型',speed:495,accel:460,handling:230,color:'#bba5ff'},
-    {id:'manta',name:'飛魟號',trait:'操控型',speed:485,accel:415,handling:285,color:'#baf36a'}
+    {id:'bolt',name:'疾風 GT',trait:'極速型',speed:535,accel:340,handling:223,color:'#e99732',accent:'#fff0b7',shape:'gt'},
+    {id:'reef',name:'深藍巡航',trait:'平衡型',speed:505,accel:395,handling:252,color:'#20a7bd',accent:'#c0f2ff',shape:'roadster'},
+    {id:'comet',name:'流星 K1',trait:'加速型',speed:495,accel:460,handling:230,color:'#ad81eb',accent:'#f4dcff',shape:'formula'},
+    {id:'manta',name:'飛魟 RS',trait:'操控型',speed:485,accel:415,handling:285,color:'#88b93c',accent:'#e7ffab',shape:'prototype'},
+    {id:'ember',name:'赤焰 V8',trait:'極速型',speed:532,accel:355,handling:224,color:'#df4145',accent:'#ffdbbc',shape:'muscle'},
+    {id:'glacier',name:'冰川 X',trait:'穩定型',speed:502,accel:385,handling:266,color:'#e4eef5',accent:'#5ab3ed',shape:'rally'},
+    {id:'phantom',name:'暗影 Z',trait:'加速型',speed:498,accel:450,handling:235,color:'#44536d',accent:'#8ce9e0',shape:'wedge'},
+    {id:'pulse',name:'電光 EV',trait:'平衡型',speed:510,accel:402,handling:245,color:'#e857a6',accent:'#fbcee8',shape:'electric'},
+    {id:'dune',name:'沙暴 R',trait:'操控型',speed:488,accel:410,handling:280,color:'#c5a16b',accent:'#473c36',shape:'buggy'},
+    {id:'cobalt',name:'鈷藍 R9',trait:'競速型',speed:522,accel:370,handling:240,color:'#3678d9',accent:'#d8f2ff',shape:'hyper'}
   ];
   const pilots=[
-    {id:'nova',name:'星火',symbol:'✦',color:'#ffbd70'},{id:'kai',name:'海灣',symbol:'◆',color:'#77e1ed'},
-    {id:'luna',name:'月影',symbol:'☾',color:'#c8aaff'},{id:'moss',name:'青葉',symbol:'✿',color:'#b6ef86'},
-    {id:'rio',name:'光翼',symbol:'▲',color:'#f6dd75'},{id:'zen',name:'極光',symbol:'◎',color:'#f696b4'}
+    {id:'nova',name:'星火',symbol:'✦',color:'#f19f45',suit:'#f5d6a0',skin:'#dca477',helmet:'classic'},
+    {id:'kai',name:'海灣',symbol:'◆',color:'#25b0ca',suit:'#b5eaff',skin:'#b77b58',helmet:'diver'},
+    {id:'luna',name:'月影',symbol:'☾',color:'#bda1f2',suit:'#d8cbf9',skin:'#e9bda3',helmet:'cat'},
+    {id:'moss',name:'青葉',symbol:'✿',color:'#82b75b',suit:'#c6eaba',skin:'#c58b63',helmet:'leaf'},
+    {id:'rio',name:'光翼',symbol:'▲',color:'#efd45e',suit:'#fff2b5',skin:'#e8b887',helmet:'wing'},
+    {id:'zen',name:'極光',symbol:'◎',color:'#df79aa',suit:'#f4c8e6',skin:'#b9775c',helmet:'visor'},
+    {id:'atlas',name:'巨岩',symbol:'⬢',color:'#9c8167',suit:'#ded1bb',skin:'#966443',helmet:'rugged'},
+    {id:'echo',name:'幻音',symbol:'♫',color:'#729bea',suit:'#c9d9ff',skin:'#edc3a1',helmet:'headset'},
+    {id:'ruby',name:'紅晶',symbol:'♦',color:'#dd4f65',suit:'#ffd1d8',skin:'#d5966e',helmet:'crest'},
+    {id:'ion',name:'銀河',symbol:'✧',color:'#c9dce4',suit:'#e5faff',skin:'#c9dce4',helmet:'robot'}
   ];
   const items={
     turbo:{name:'氮氣加速',symbol:'⚡',color:'#ffe477',desc:'短時間提高速度'},
