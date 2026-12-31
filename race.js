@@ -5,6 +5,12 @@ const MAX=10,LAPS=3,TOP=5,MAX_TIME=7*60*1000;
 const phases=new Set(['race_select','race_countdown','race_playing','race_finished']);
 const isRace=room=>phases.has(room.phase);
 function log(r,message){r.events.unshift({id:++r.seq,message});r.events.length=Math.min(r.events.length,7);}
+// Small, numbered, server-authoritative effects feed. A client consumes each ID at most once.
+function effect(r,now,kind,players,detail={}){
+ r.fx.push({id:++r.fxSeq,at:now,kind,players,...detail});
+ if(r.fx.length>32)r.fx.splice(0,r.fx.length-32);
+}
+
 function create(room,now,practice=false){
  if(practice){if(room.phase!=='lobby')throw Error('賽車測試需在大廳開啟。');}
  else if(room.phase!=='finished')throw Error('請先完成第一回合。');
@@ -13,7 +19,7 @@ function create(room,now,practice=false){
  if(!practice&&!room.practice&&ids.length!==10)throw Error('正式第二回合必須由第一回合的 10 位晉級玩家參加。');
  const test=practice||room.practice===true;
  const r={practice:test,target:Math.min(TOP,ids.length),drivers:new Map(),boxes:T.boxes.map(()=>0),traps:[],nextTrap:0,
-  countdownEnd:0,startAt:0,endAt:0,finished:[],result:[],events:[],seq:0};
+  countdownEnd:0,startAt:0,endAt:0,finished:[],result:[],events:[],seq:0,fx:[],fxSeq:0,contacts:new Set(),bumpAt:new Map()};
  // Randomize starting grid independently of device connection order.
  for(let i=ids.length-1;i>0;i--){const j=crypto.randomInt(i+1);[ids[i],ids[j]]=[ids[j],ids[i]];}
  ids.forEach((id,i)=>r.drivers.set(id,{
@@ -67,13 +73,13 @@ function input(room,p,m,now){
  d.steer=T.clamp(m.steer,-1,1);d.gas=m.gas===true;d.lastInput=now;
 }
 function hit(r,d,now,name){
- if(d.shieldUntil>now){d.shieldUntil=0;log(r,name+'｜護盾抵擋攻擊');return;}
- d.slowUntil=Math.max(d.slowUntil,now+1650);d.speed*=.64;log(r,name+'｜受到道具干擾');
+ if(d.shieldUntil>now){d.shieldUntil=0;effect(r,now,'blocked',[d.id]);log(r,name+'｜護盾抵擋攻擊');return;}
+ d.slowUntil=Math.max(d.slowUntil,now+1650);d.speed*=.64;effect(r,now,'hit',[d.id]);log(r,name+'｜受到道具干擾');
 }
 function useItem(room,p,now){
  const r=room.race,d=r?.drivers.get(p.id);
  if(room.phase!=='race_playing'||!d||!p.connected||d.status!=='racing'||!d.item)return;
- const item=d.item;d.item=null;d.used++;
+ const item=d.item;d.item=null;d.used++;effect(r,now,'item',[d.id],{item});
  if(item==='turbo')d.boostUntil=now+2400;
  else if(item==='shield')d.shieldUntil=now+6500;
  else if(item==='oil'){
@@ -102,7 +108,7 @@ function tick(room,now,dt){
  const r=room.race;if(!r)return;
  if(room.phase==='race_countdown'){if(now<r.countdownEnd)return;room.phase='race_playing';r.startAt=now;log(r,'比賽開始！跑完三圈');}
  if(room.phase!=='race_playing')return;
- r.traps=r.traps.filter(o=>o.until>now);
+ r.traps=r.traps.filter(o=>o.until>now);r.fx=r.fx.filter(o=>now-o.at<2200);
  const finishes=[];
  const all=[...r.drivers.values()];
  for(const d of all){
@@ -133,7 +139,7 @@ function tick(room,now,dt){
   if(!d.item){
    const options=T.boxes.filter((b,i)=>r.boxes[i]<=now&&wrapDist(d.progress,b.s)<29&&Math.abs(d.lane-b.lane)<34);
    if(options.length){
-    const b=options[0],keys=Object.keys(T.items);d.item=keys[crypto.randomInt(keys.length)];r.boxes[b.id]=now+5200;d.picked++;
+    const b=options[0],keys=Object.keys(T.items);d.item=keys[crypto.randomInt(keys.length)];r.boxes[b.id]=now+5200;d.picked++;effect(r,now,'pickup',[d.id],{item:d.item});
    }
   }
   for(const trap of r.traps){
@@ -141,15 +147,22 @@ function tick(room,now,dt){
    if(wrapDist(d.progress,trap.s)<24&&Math.abs(d.lane-trap.lane)<26){trap.until=0;hit(r,d,now,name);}
   }
  }
- // Light bumper interaction. The server remains authoritative over every car.
+ // Light bumper interaction. Emit one impact on entering contact, not every simulation tick.
+ const nextContacts=new Set();
  for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++){
   const a=all[i],b=all[j];if(a.status!=='racing'||b.status!=='racing')continue;
   if(wrapDist(a.progress,b.progress)<34&&Math.abs(a.lane-b.lane)<30){
+   const key=Math.min(a.id,b.id)+':'+Math.max(a.id,b.id);nextContacts.add(key);
+   if(!r.contacts.has(key)&&now-(r.bumpAt.get(key)??-1e9)>=450&&(a.speed+b.speed>30||Math.abs(a.latVel-b.latVel)>20)){
+    const strength=T.clamp(.28+Math.abs(a.speed-b.speed)/300+Math.abs(a.latVel-b.latVel)/420,.28,1);
+    effect(r,now,'collision',[a.id,b.id],{strength:Math.round(strength*100)/100});r.bumpAt.set(key,now);
+   }
    const low=a.lane<=b.lane?a:b,high=low===a?b:a;
    low.lane=T.clamp(low.lane-12*dt,-T.LANE_LIMIT,T.LANE_LIMIT);high.lane=T.clamp(high.lane+12*dt,-T.LANE_LIMIT,T.LANE_LIMIT);
    const rear=a.progress<b.progress?a:b;rear.speed*=.987;
   }
  }
+ r.contacts=nextContacts;
  for(const f of finishes.sort((a,b)=>a.time-b.time||a.d.id-b.d.id)){
   if(r.finished.length>=r.target)break;
   f.d.status='finished';f.d.finishMs=f.time;f.d.rank=r.finished.length+1;r.finished.push(f.d.id);
@@ -166,7 +179,7 @@ function snapshot(room,now){
   traps:r.traps.filter(o=>o.until>now).map(o=>[o.s,o.lane]),
   drivers:[...r.drivers.values()].map(d=>({id:d.id,name:room.players.get(d.id)?.name||'玩家',car:d.car,pilot:d.pilot,ready:d.ready,
    connected:!!room.players.get(d.id)?.connected,status:d.status,rank:d.rank,p:Math.round(d.progress*10)/10,lane:Math.round(d.lane*10)/10,
-   speed:Math.round(d.speed),item:d.item,boost:d.boostUntil>now,shield:d.shieldUntil>now,slow:d.slowUntil>now,finishMs:d.finishMs})),
-  events:r.events};
+   speed:Math.round(d.speed),steer:Math.round(d.steer*100)/100,latVel:Math.round(d.latVel),gas:d.gas,item:d.item,boost:d.boostUntil>now,shield:d.shieldUntil>now,slow:d.slowUntil>now,finishMs:d.finishMs})),
+  events:r.events,fxSeq:r.fxSeq,fx:r.fx};
 }
 module.exports={isRace,create,choose,start,input,useItem,tick,snapshot};
