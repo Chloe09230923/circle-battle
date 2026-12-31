@@ -1,0 +1,53 @@
+// Original closed-course geometry, shared by the Node server and the browser.
+(function(root,factory){const track=factory();if(typeof module==='object'&&module.exports)module.exports=track;else root.RaceTrack=track;})(typeof globalThis!=='undefined'?globalThis:this,function(){
+  'use strict';
+  const W=3500,H=2500,HALF=94;
+  const points=[[500,1520],[390,990],[580,530],[1000,420],[1380,670],[1730,430],[2130,445],[2540,680],[2940,490],[3150,930],[2980,1300],[2700,1430],[2290,1260],[2130,1530],[2490,1900],[2160,2170],[1620,1950],[1250,2190],[790,1980]];
+  function catmull(a,b,c,d,t){return .5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t);}
+  const nodes=[];let len=0;
+  for(let i=0;i<points.length;i++)for(let j=0;j<24;j++){
+    const p0=points[(i+points.length-1)%points.length],p1=points[i],p2=points[(i+1)%points.length],p3=points[(i+2)%points.length],t=j/24;
+    const x=catmull(p0[0],p1[0],p2[0],p3[0],t),y=catmull(p0[1],p1[1],p2[1],p3[1],t);
+    if(nodes.length)len+=Math.hypot(x-nodes.at(-1).x,y-nodes.at(-1).y);
+    nodes.push({x,y,s:len});
+  }
+  len+=Math.hypot(nodes[0].x-nodes.at(-1).x,nodes[0].y-nodes.at(-1).y);
+  const wrap=s=>((s%len)+len)%len,clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+  const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
+  function at(s,lane=0){
+    s=wrap(s);let lo=0,hi=nodes.length-1;while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(nodes[mid].s<=s)lo=mid;else hi=mid-1;}
+    const a=nodes[lo],b=nodes[(lo+1)%nodes.length],bs=lo===nodes.length-1?len:b.s;
+    const t=clamp((s-a.s)/(bs-a.s||1),0,1),dx=b.x-a.x,dy=b.y-a.y,n=Math.hypot(dx,dy)||1;
+    return {x:a.x+dx*t-dy/n*lane,y:a.y+dy*t+dx/n*lane,angle:Math.atan2(dy,dx),s};
+  }
+  function elevation(s){const f=wrap(s)/len;
+    if(f<.23)return 0;if(f<.29)return 48*smooth((f-.23)/.06);
+    if(f<.36)return 48;if(f<.45)return 48-126*smooth((f-.36)/.09);
+    if(f<.63)return -78;if(f<.72)return -78+78*smooth((f-.63)/.09);return 0;
+  }
+  function zone(s){const f=wrap(s)/len;
+    return f<.23||f>=.72?'land':f<.36?'bridge':f<.45?'descent':f<.63?'ocean':'ascent';
+  }
+  const zoneNames={land:'綠灣山道',bridge:'跨海高架橋',descent:'下潛入口',ocean:'深海玻璃隧道',ascent:'海底出口'};
+  const boxes=[];
+  for(let i=0;i<10;i++){const s=len*(.055+i*.092);for(let j=0;j<3;j++)boxes.push({id:i*3+j,s,lane:[-58,0,58][j]});}
+  const cars=[
+    {id:'bolt',name:'疾風號',trait:'速度型',speed:535,accel:340,handling:223,color:'#ffab54'},
+    {id:'reef',name:'珊瑚號',trait:'平衡型',speed:505,accel:395,handling:252,color:'#39d6dc'},
+    {id:'comet',name:'流星號',trait:'加速型',speed:495,accel:460,handling:230,color:'#bba5ff'},
+    {id:'manta',name:'飛魟號',trait:'操控型',speed:485,accel:415,handling:285,color:'#baf36a'}
+  ];
+  const pilots=[
+    {id:'nova',name:'星火',symbol:'✦',color:'#ffbd70'},{id:'kai',name:'海灣',symbol:'◆',color:'#77e1ed'},
+    {id:'luna',name:'月影',symbol:'☾',color:'#c8aaff'},{id:'moss',name:'青葉',symbol:'✿',color:'#b6ef86'},
+    {id:'rio',name:'光翼',symbol:'▲',color:'#f6dd75'},{id:'zen',name:'極光',symbol:'◎',color:'#f696b4'}
+  ];
+  const items={
+    turbo:{name:'氮氣加速',symbol:'⚡',color:'#ffe477',desc:'短時間提高速度'},
+    shield:{name:'能量護盾',symbol:'◈',color:'#7ceedf',desc:'抵擋一次干擾'},
+    wave:{name:'震盪波',symbol:'✺',color:'#d7a5ff',desc:'減速前方最近對手'},
+    oil:{name:'滑油陷阱',symbol:'✹',color:'#ffa17a',desc:'在身後留下減速陷阱'}
+  };
+  return {W,H,HALF,len,nodes,at,wrap,clamp,angleDiff,elevation,zone,zoneNames,boxes,cars,pilots,items,
+    curvature:s=>angleDiff(at(s+65).angle,at(s-65).angle)/130};
+});
