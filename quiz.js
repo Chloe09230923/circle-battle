@@ -1,31 +1,29 @@
 'use strict';
 // Round 3: authoritative puzzle generation, submission lock, manual reveals and sudden death.
 const crypto=require('node:crypto');
-const SIZE=4,ROUNDS=3,LIMIT=30000,MAX=5;
+const SIZE=3,ROUNDS=3,LIMIT=30000,MAX=5;
 const phases=new Set(['quiz_ready','quiz_question','quiz_locked','quiz_reveal','quiz_buzzer','quiz_buzzer_review','quiz_finished']);
 const isQuiz=room=>phases.has(room.phase);
 function findGroups(grid,target){
  const groups=[];
- for(const [dr,dc,axis] of [[0,1,'H'],[1,0,'V']]){
-  for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++){
-   let sum=grid[r*SIZE+c],cells=[r*SIZE+c];
-   for(let step=1;r+dr*step<SIZE&&c+dc*step<SIZE;step++){
-    const i=(r+dr*step)*SIZE+c+dc*step;sum+=grid[i];cells.push(i);
-    if(sum===target)groups.push({axis,cells:[...cells]});
-    if(sum>=target)break; // all cells contain positive integers
-   }
+ // Enumerate every complete axis-aligned rectangle once, including single cells.
+ for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++)
+  for(let h=1;r+h<=SIZE;h++)for(let w=1;c+w<=SIZE;w++){
+   let sum=0,cells=[];
+   for(let y=r;y<r+h;y++)for(let x=c;x<c+w;x++){const i=y*SIZE+x;sum+=grid[i];cells.push(i);}
+   if(sum===target)groups.push({axis:h*w===1?'S':h===1?'H':w===1?'V':'R',cells});
   }
- }
  return groups;
 }
 function generate(used=new Set()){
- // Medium difficulty: positive 1–5, both axes, at least one non-pair match.
+ // Medium difficulty: positive 1–5; mix single-cell targets with longer rectangles.
  // Reject ambiguous/easy or overly crowded boards. No repeated board in this session.
+ const includeSingle=crypto.randomInt(3)===0;
  for(let i=0;i<12000;i++){
-  const grid=Array.from({length:SIZE*SIZE},()=>crypto.randomInt(1,6)),target=crypto.randomInt(4,11);
+  const grid=Array.from({length:SIZE*SIZE},()=>crypto.randomInt(1,6)),target=includeSingle?crypto.randomInt(2,6):crypto.randomInt(4,13);
   const key=grid.join(',')+':'+target;if(used.has(key))continue;
   const groups=findGroups(grid,target);
-  if(groups.length<3||groups.length>10||!groups.some(g=>g.axis==='H')||!groups.some(g=>g.axis==='V')||!groups.some(g=>g.cells.length>=3))continue;
+  if(groups.length<2||groups.length>7||!groups.some(g=>g.axis==='H'||g.axis==='V')||(includeSingle?!groups.some(g=>g.axis==='S'):!groups.some(g=>g.axis==='R')))continue;
   used.add(key);return {id:crypto.randomBytes(10).toString('hex'),grid,target,groups,answer:groups.length};
  }
  throw Error('題目產生失敗，請再次開始。');
@@ -59,7 +57,7 @@ function finish(room,id,now){
 }
 function tick(room,now){
  const q=room.quiz;if(!q)return;
- if(room.phase==='quiz_question'&&(now>=q.deadline||eligible(q).every(id=>q.attempts.has(id))))room.phase='quiz_locked';
+ if(room.phase==='quiz_question'&&now>=q.deadline)room.phase='quiz_locked';
  if(room.phase==='quiz_buzzer'&&(now>=q.deadline||eligible(q).every(id=>q.attempts.has(id)))){
   q.revealed=true;room.phase='quiz_buzzer_review';
  }
@@ -69,8 +67,8 @@ function submit(room,player,m,now){
  if(!q||!q.question||m.questionId!==q.question.id)throw Error('題目已更新，請重新作答。');
  if(room.phase!=='quiz_question'&&room.phase!=='quiz_buzzer')throw Error('本題已停止作答。');
  if(!player.connected||!eligible(q).includes(player.id))throw Error('你沒有本題作答資格。');
- if(q.attempts.has(player.id))throw Error('本題已確認，不能再修改。');
- if(typeof m.answer!=='number'||!Number.isInteger(m.answer)||m.answer<0||m.answer>48)throw Error('請輸入 0～48 的整數。');
+ if(room.phase==='quiz_buzzer'&&q.attempts.has(player.id))throw Error('本題已確認，不能再修改。');
+ if(typeof m.answer!=='number'||!Number.isInteger(m.answer)||m.answer<0||m.answer>36)throw Error('請輸入 0～36 的整數。');
  const attempt={answer:m.answer,correct:m.answer===q.question.answer,at:now};q.attempts.set(player.id,attempt);
  if(room.phase==='quiz_buzzer'&&attempt.correct)finish(room,player.id,now);
  else tick(room,now);
@@ -78,7 +76,7 @@ function submit(room,player,m,now){
 }
 function reveal(room,now){
  const q=room.quiz;tick(room,now);
- if(!q||room.phase!=='quiz_locked'||q.question?.kind!=='normal'||q.revealed)throw Error('請等待所有玩家作答或 30 秒時間結束。');
+ if(!q||!['quiz_question','quiz_locked'].includes(room.phase)||q.question?.kind!=='normal'||q.revealed)throw Error('目前無法揭曉本題答案。');
  for(const p of q.players.values()){
   const a=q.attempts.get(p.id),correct=a?.correct===true;
   p.history.push({round:q.round,answer:a?.answer??null,correct});if(correct)p.score++;
