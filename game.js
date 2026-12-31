@@ -3,8 +3,8 @@ const crypto = require('node:crypto');
 const RULES = Object.freeze({
   world: 1000, cx: 500, cy: 500, initialRadius: 450, playerRadius: 11,
   shrinkEvery: 5000, shrinkDuration: 650, shrinkRatio: 0.82,
-  speed: 132, dashSpeed: 665, dashDuration: 220, dashCooldown: 2800,
-  disconnectGrace: 15000, maxPlayers: 50, defaultQualifiers: 10
+  speed: 132, dashSpeed: 665, dashDuration: 220, dashCooldown: 2000,
+  disconnectGrace: 15000, maxPlayers: 60, defaultQualifiers: 10
 });
 const token = () => crypto.randomBytes(24).toString('hex');
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
@@ -17,7 +17,7 @@ function createRoom(code, now = Date.now()) {
 }
 function addPlayer(room, name, now = Date.now()) {
   if (room.phase !== 'lobby') throw Error('本回合已開始，請等待主控台開放下一場。');
-  if (room.players.size >= RULES.maxPlayers) throw Error('房間已滿（上限 50 人）。');
+  if (room.players.size >= RULES.maxPlayers) throw Error(`房間已滿（上限 ${RULES.maxPlayers} 人）。`);
   const id = room.nextId++;
   const p = { id, name, token: token(), socket: null, connected: false, lostAt: now,
     x: RULES.cx, y: RULES.cy, dx: 0, dy: 0, faceX: 0, faceY: -1,
@@ -147,7 +147,7 @@ function tick(room, now, dt) {
   if(count<=room.qualifiers) finish(room,alive(room),now);
 }
 function snapshot(room,now=Date.now()) {
-  return {t:'state',code:room.code,phase:room.phase,practice:room.practice,qualifiers:room.qualifiers,
+  return {t:'state',code:room.code,phase:room.phase,practice:room.practice,qualifiers:room.qualifiers,maxPlayers:RULES.maxPlayers,dashCooldown:RULES.dashCooldown,
     radius:Math.round(room.radius*10)/10, targetRadius:Math.round(room.targetRadius*10)/10,
     remaining:room.phase==='countdown'?Math.max(0,room.countdownEnd-now):room.phase==='playing'?Math.max(0,room.nextShrink-now):0,
     elapsed:room.roundStart?Math.max(0,(room.finishedAt||now)-room.roundStart):0,
