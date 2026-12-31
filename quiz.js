@@ -16,16 +16,38 @@ function findGroups(grid,target){
  return groups;
 }
 function generate(used=new Set()){
- // Medium difficulty: positive 1–5; mix single-cell targets with longer rectangles.
- // Reject ambiguous/easy or overly crowded boards. No repeated board in this session.
- const includeSingle=crypto.randomInt(3)===0;
- for(let i=0;i<12000;i++){
-  const grid=Array.from({length:SIZE*SIZE},()=>crypto.randomInt(1,6)),target=includeSingle?crypto.randomInt(2,6):crypto.randomInt(4,13);
-  const key=grid.join(',')+':'+target;if(used.has(key))continue;
-  const groups=findGroups(grid,target);
-  if(groups.length<2||groups.length>7||!groups.some(g=>g.axis==='H'||g.axis==='V')||(includeSingle?!groups.some(g=>g.axis==='S'):!groups.some(g=>g.axis==='R')))continue;
-  used.add(key);return {id:crypto.randomBytes(10).toString('hex'),grid,target,groups,answer:groups.length};
+ // Higher difficulty: positive 1–9, varied digits, close-but-wrong sums and
+ // multiple valid shapes. Prefer a randomly chosen answer count, not always the same.
+ const preferSingle=crypto.randomInt(3)===0,desired=crypto.randomInt(2,7);
+ let fallback=null;
+ function store(candidate){used.add(candidate.key);return {id:crypto.randomBytes(10).toString('hex'),grid:candidate.grid,target:candidate.target,groups:candidate.groups,answer:candidate.groups.length};}
+ for(let i=0;i<1500;i++){
+  const grid=Array.from({length:SIZE*SIZE},()=>crypto.randomInt(1,10));
+  const key=grid.join(',');if(used.has(key)||new Set(grid).size<5||grid.filter(n=>n>=6).length<2)continue;
+  // Each rectangle is counted once, then all possible targets are considered.
+  const sums=new Map();
+  for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++)
+   for(let h=1;r+h<=SIZE;h++)for(let w=1;c+w<=SIZE;w++){
+    let sum=0,cells=[];
+    for(let y=r;y<r+h;y++)for(let x=c;x<c+w;x++){const j=y*SIZE+x;sum+=grid[j];cells.push(j);}
+    const group={axis:h*w===1?'S':h===1?'H':w===1?'V':'R',cells};
+    if(!sums.has(sum))sums.set(sum,[]);sums.get(sum).push(group);
+   }
+  const candidates=[];
+  for(const [target,groups] of sums){
+   if(target<(preferSingle?6:9)||target>(preferSingle?9:20)||groups.length<2||groups.length>7)continue;
+   if(!groups.some(g=>g.axis==='H'||g.axis==='V')||!groups.some(g=>g.cells.length>=3))continue;
+   if(preferSingle?!groups.some(g=>g.axis==='S'):!groups.some(g=>g.axis==='R'))continue;
+   if((sums.get(target-1)?.length||0)+(sums.get(target+1)?.length||0)<3)continue;
+   candidates.push({key,grid,target,groups});
+  }
+  // Exact desired counts get priority, otherwise keep the best legal fallback.
+  const exact=candidates.filter(c=>c.groups.length===desired);
+  if(exact.length)return store(exact[crypto.randomInt(exact.length)]);
+  for(const c of candidates)if(!fallback||Math.abs(c.groups.length-desired)<Math.abs(fallback.groups.length-desired))fallback=c;
+  if(i>=299&&fallback)return store(fallback);
  }
+ if(fallback)return store(fallback);
  throw Error('題目產生失敗，請再次開始。');
 }
 function create(room,now,practice=false){

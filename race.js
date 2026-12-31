@@ -118,7 +118,7 @@ function tick(room,now,dt){
   const c=T.cars.find(v=>v.id===d.car)||T.cars[0];
   if(now-d.lastInput>550||!p?.connected){d.steer=0;d.gas=false;}
   const was=d.progress;
-  const off=Math.abs(d.lane)>T.HALF-25,boost=d.boostUntil>now,slow=d.slowUntil>now;
+  const off=Math.abs(d.lane)>T.HALF-23,boost=d.boostUntil>now,slow=d.slowUntil>now;
   const slope=(T.elevation(d.progress+40)-T.elevation(d.progress-40))/80;
   const max=c.speed*(boost?1.36:1)*(slow?.54:1)*(off?.57:1);
   const accel=d.gas?c.accel*(boost?1.4:1)-slope*70:-270;
@@ -128,7 +128,7 @@ function tick(room,now,dt){
   const steerVelocity=d.steer*c.handling*(.30+.70*Math.min(1,d.speed/300));
   const drift=-T.clamp(curve*d.speed*d.speed*.10,-115,115);
   const target=steerVelocity+drift;
-  d.latVel+=(target-d.latVel)*Math.min(1,dt*8);
+  d.latVel+=(target-d.latVel)*(1-Math.exp(-12*dt));
   if(d.speed<8)d.latVel*=.65;
   d.lane=T.clamp(d.lane+d.latVel*dt,-T.LANE_LIMIT,T.LANE_LIMIT);
   d.progress+=d.speed*dt;
@@ -151,7 +151,7 @@ function tick(room,now,dt){
  const nextContacts=new Set();
  for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++){
   const a=all[i],b=all[j];if(a.status!=='racing'||b.status!=='racing')continue;
-  if(wrapDist(a.progress,b.progress)<34&&Math.abs(a.lane-b.lane)<30){
+  if(wrapDist(a.progress,b.progress)<28&&Math.abs(a.lane-b.lane)<25){
    const key=Math.min(a.id,b.id)+':'+Math.max(a.id,b.id);nextContacts.add(key);
    if(!r.contacts.has(key)&&now-(r.bumpAt.get(key)??-1e9)>=450&&(a.speed+b.speed>30||Math.abs(a.latVel-b.latVel)>20)){
     const strength=T.clamp(.28+Math.abs(a.speed-b.speed)/300+Math.abs(a.latVel-b.latVel)/420,.28,1);
